@@ -759,6 +759,9 @@ function teamKeys(t){
   else if(cl-cw>=2) weak.push([5,`<b>Sufren en los finales igualados</b>: ${cw}-${cl} en partidos decididos por 6 puntos o menos. Llevar el partido al final.`]);
   const H=teamAgg(t,'home'),Aw=teamAgg(t,'away');
   if(H.n&&Aw.n&&Math.abs(H.net-Aw.net)>=15) (H.net>Aw.net?strong:weak).push([4,`Muy distintos en casa (${H.w}-${H.l}, ${sgn(H.net)} por 100 posesiones) y fuera (${Aw.w}-${Aw.l}, ${sgn(Aw.net)}).`]);
+  // cómo les han ganado
+  const LP=lossPattern(t);
+  if(LP) LP.items.slice(0,2).forEach(x=>weak.push([7,`<b>${LP.mode==='loss'?'En sus derrotas':'En los partidos que más les han costado'}</b>, ${x.txt}. ${x.act}`]));
   // jugador del que más dependen: cómo le va al equipo con él en pista y sin él
   const key=ps.filter(a=>a.onoffOk&&a.min>=18&&a.onoff>=15).sort((x,y)=>y.onoff-x.onoff)[0];
   if(key) strong.push([7,`<b>Con ${P(key)} son otro equipo</b>: con él en pista ${mgTxt(key.on40,1)} y sin él ${mgTxt(key.off40,1)} (cada 40 minutos). Aprovechar sus descansos y buscarle las faltas.`]);
@@ -771,6 +774,42 @@ function teamKeys(t){
   const sort=a=>a.sort((x,y)=>y[0]-x[0]).slice(0,8).map(x=>x[1]);
   return {weak:sort(weak),strong:sort(strong)};
 }
+/* cómo les han ganado: qué cambia en sus derrotas respecto a sus victorias
+   (si casi no han perdido, se usan los 3 partidos que más les costaron) */
+function lossPattern(t){
+  if(lossPattern.c[t]!==undefined) return lossPattern.c[t];
+  const rows=gameRows(t,teamGames(t)); let L=rows.filter(x=>!x.w), W=rows.filter(x=>x.w), mode='loss';
+  if(L.length<2&&rows.length>=6){const s=rows.slice().sort((a,b)=>(a.my-a.op)-(b.my-b.op));L=s.slice(0,3);W=s.slice(3);mode='close';}
+  if(L.length<2||W.length<2) return (lossPattern.c[t]=null);
+  const mean=(a,f)=>a.reduce((s,x)=>s+f(x),0)/a.length, sd=(a,f)=>{const m=mean(a,f);return Math.sqrt(a.reduce((s,x)=>s+(f(x)-m)**2,0)/a.length);};
+  const agg=(a,m,at)=>div(a.reduce((s,x)=>s+m(x),0),a.reduce((s,x)=>s+at(x),0));
+  const items=[];
+  // medias por partido: hace falta diferencia clara y que no sea cosa de un solo partido
+  const num=(f,th,dir,txt,act,tag)=>{const l=mean(L,f),w=mean(W,f),d=(l-w)*dir,sp=Math.sqrt((sd(L,f)**2+sd(W,f)**2)/2)||1;
+    if(d>=th&&d/sp>=0.9) items.push({s:d/th,txt:txt(l,w),act,tag});};
+  const pct=(m,a,th,dir,txt,act,tag)=>{const l=agg(L,m,a),w=agg(W,m,a),d=(l-w)*dir, each=L.filter(x=>div(m(x),a(x))*dir>w*dir).length;
+    if(d>=th&&each>=Math.ceil(L.length*0.6)) items.push({s:d/th,txt:txt(l,w,mean(L,m)),act,tag});};
+  num(x=>x.S.per,2.5,1,(l,w)=>`pierden ${f1(l)} balones (en el resto, ${f1(w)})`,'Presionar el balón y negar el primer pase.','def');
+  pct(x=>x.O.t3m,x=>x.O.t3a,0.07,1,(l,w,m)=>`el rival les mete el ${pc(l)} de triples, ${f1(m)} por partido (en el resto, el ${pc(w)})`,'Mover el balón hasta el triple liberado y tirarlo.','att');
+  pct(x=>x.O.t2m,x=>x.O.t2a,0.07,1,(l,w)=>`el rival les mete el ${pc(l)} de 2 (en el resto, el ${pc(w)})`,'Atacar el aro.','att');
+  num(x=>x.O.tla,5,1,(l,w)=>`el rival tira ${f1(l)} libres (en el resto, ${f1(w)})`,'Atacar el aro para ir a la línea.','att');
+  num(x=>x.O.ro,3,1,(l,w)=>`les cogen ${f1(l)} rebotes ofensivos (en el resto, ${f1(w)})`,'Cargar el rebote ofensivo.','att');
+  pct(x=>x.S.t3m,x=>x.S.t3a,0.07,-1,(l,w)=>`se quedan en el ${pc(l)} de triples (en el resto, el ${pc(w)})`,'Puntear todos sus triples.','def');
+  pct(x=>x.S.t2m,x=>x.S.t2a,0.07,-1,(l,w)=>`meten solo el ${pc(l)} de 2 (en el resto, el ${pc(w)})`,'Cerrar la zona.','def');
+  num(x=>x.S.tla,5,-1,(l,w)=>`tiran ${f1(l)} libres (en el resto, ${f1(w)})`,'Defender sin hacer falta.','def');
+  num(x=>x.S.ro,3,-1,(l,w)=>`cogen ${f1(l)} rebotes ofensivos (en el resto, ${f1(w)})`,'Cerrar el rebote.','def');
+  num(x=>x.S.as,3.5,-1,(l,w)=>`dan ${f1(l)} asistencias (en el resto, ${f1(w)})`,'Cortar las líneas de pase.','def');
+  num(x=>x.poss,4,-1,(l,w)=>`el partido va más lento: ${f1(l)} posesiones (en el resto, ${f1(w)})`,'Bajarles el ritmo.','def');
+  num(x=>x.poss,4,1,(l,w)=>`el partido va más rápido: ${f1(l)} posesiones (en el resto, ${f1(w)})`,'Correr.','att');
+  // su máximo anotador
+  const star=PA.filter(a=>a.p.t===t&&a.n>=4).sort((a,b)=>b.ppg-a.ppg)[0];
+  if(star&&star.ppg>=10){const pin=arr=>{const ids=arr.map(x=>x.g.i),rs=star.rows.filter(r=>ids.includes(r.g));return rs.length>=2?rs.reduce((s,r)=>s+r.pts,0)/rs.length:null;};
+    const l=pin(L),w=pin(W); if(l!=null&&w!=null&&w-l>=5) items.push({s:(w-l)/5,txt:`${NM(star)} se queda en ${f1(l)} puntos (en el resto, ${f1(w)})`,act:'Pararle a él es medio partido.',tag:'def'});}
+  items.sort((a,b)=>b.s-a.s);
+  const who=L.slice().sort((a,b)=>a.g.d-b.g.d).map(x=>`${TS(oppOf(x.g,t))} (${x.my}-${x.op})`);
+  return (lossPattern.c[t]={mode,nL:L.length,nW:W.length,who,items:items.slice(0,3)});
+}
+lossPattern.c={};
 /* cuándo anotan más y cuándo les anotan más: compara su mejor mitad de partidos con la peor */
 function teamSplits(t,gl){
   const rows=gameRows(t,gl), n=rows.length, out={n,rows,hi:[],lo:[],ohi:[],olo:[],ins:[],oins:[],wl:[],tbl:null,otbl:null};
@@ -1110,6 +1149,13 @@ function weekPlan(r){
   if(rank('drtg',r,1)<=3) att.push({p:6,t:'Paciencia contra una buena defensa',why:`Reciben solo ${f1(R.drtg)} puntos por 100 posesiones (${rank('drtg',r,1)}º).`,
     drill:'Ataque contra defensa organizada: dos o tres acciones seguidas y leer dónde viene la ayuda.',fmt:'5c5 a media pista con posesiones de 24 segundos; solo vale el tiro con ventaja clara.'});
   const HV=teamHeights(ME), HR=teamHeights(r);
+  if(rank('frpg',ME)<=4&&rank('oftr',r,1)>=8&&!att.some(x=>/aro/i.test(x.t))) att.push({p:6,t:'Ir a la línea',
+    why:`Somos el ${rank('frpg',ME)}º equipo que más faltas recibe (${f1(V.frpg)} por partido) y ellos, de los que más tiros libres conceden (${rank('oftr',r,1)}º de ${NT}).${V.ft<=LG.ft-0.015?` Hay que meterlos: tiramos al ${pc(V.ft)}.`:''}`,
+    drill:'1c1 y 2c2 atacando el aro con contacto; finalizar fuerte en vez de tirar de lejos.',fmt:'En el 5c5, la canasta con falta vale doble. 2 tiros libres por jugador después de cada ejercicio.'});
+  for(const k of ['Bases','Exteriores']){ if(HV[k]&&HR[k]&&HV[k]-HR[k]>=0.045){const ours=vp.filter(a=>grp(a.p)===k&&a.p.h&&a.min>=12).sort((x,y)=>y.p.h-x.p.h).slice(0,2);
+    att.push({p:5,t:`Postear a nuestros ${GL[k]}`,why:`Les sacamos ${f0((HV[k]-HR[k])*100)} cm de media en ese puesto (${hm(HV[k])} frente a ${hm(HR[k])})${ours.length?`: ${L(ours,a=>`${NM(a)} ${hm(a.p.h)}`,2)}`:''}.`,
+      drill:'Balón al poste para el exterior más alto y los otros cuatro abiertos; si llega la ayuda, pase al tirador.',fmt:'3c3 a media pista: la canasta de espaldas de un exterior vale 3.'}); break;}}
+  const LPr=lossPattern(r);   // se enseña en su propio bloque, no se mezcla con las claves
   if(HV.Interiores&&HR.Interiores){const dH=HV.Interiores-HR.Interiores;
     if(dH>=0.04) att.push({p:6,t:'Jugar dentro: somos más altos',why:`Nuestros interiores miden ${hm(HV.Interiores)} de media y los suyos ${hm(HR.Interiores)}.`,drill:'Balón al poste bajo desde el ala y corte del pasador; al rebote ofensivo con tres jugadores.',fmt:'4c4 a media pista: la canasta desde el poste vale 3.'});
     else if(dH<=-0.04&&!def.some(x=>/rebote/i.test(x.t))) def.push({p:6,t:'Cerrar el rebote entre todos',why:`Sus interiores miden ${hm(HR.Interiores)} de media y los nuestros ${hm(HV.Interiores)}.`,drill:'Bloqueo de rebote 5c5: cada uno cierra a su par antes de ir al balón y los exteriores bajan al rebote largo.',fmt:'5c5 desde el tiro: la defensa necesita 4 rebotes de 5 para cambiar de rol.'});}
@@ -1151,7 +1197,7 @@ function weekPlan(r){
     {d:'Día 3',t:'Partido simulado contra el equipo B',min:90,b:[[10,'Calentamiento y activación.'],[15,`${D3[2].t}. ${D3[2].drill}`],[15,`${A3[2].t}. ${A3[2].drill}`],[30,`5c5 contra el equipo B jugando como ${TS(r)} (ver abajo quién imita a quién). 2 partes de 12 minutos con marcador.`],
       [15,`Situaciones especiales: últimos 2 minutos con +3 y −3, saques de banda y de fondo${R.ft<=LG.ft-0.03?', y falta táctica a sus malos tiradores de libres':''}.`],[5,'Tiros libres.']]},
     {d:'Día 4',t:'Activación (víspera)',min:60,b:[[10,'Calentamiento suave.'],[15,'Repaso a pista, sin contacto, de las claves del partido y de cómo defendemos sus acciones.'],[20,'Tiro desde las posiciones donde vamos a atacar.'],[10,'Repaso de sus jugadores con el equipo B.'],[5,'Tiros libres.']]}];
-  return {def:D3,att:A3,kdef:D3.filter(x=>!x.base).slice(0,3),katt:A3.filter(x=>!x.base).slice(0,3),days,scout,links,starters};
+  return {def:D3,att:A3,kdef:D3.filter(x=>!x.base).slice(0,3),katt:A3.filter(x=>!x.base).slice(0,3),days,scout,links,starters,lp:LPr};
 }
 let planRival=null;
 function renderPlan(){
@@ -1196,6 +1242,9 @@ function renderPlan(){
     <div class="fc-bar" role="img" aria-label="${pc(F.p)} de opciones para Villalba"><i style="width:${Math.round(F.p*100)}%"></i></div>
     <div class="note">Sale del nivel real de los dos equipos y del factor campo. Con ${V.n} jornadas es una referencia, no una predicción.</div></div>
    <div class="fc-p"><b>${pc(F.p)}</b><span>de opciones<br>para Villalba</span></div></div>
+  ${P.lp?`<div class="panel"><h3>${P.lp.mode==='loss'?'Cómo les han ganado':'Los partidos que más les han costado'}</h3>
+    <div class="sub" style="margin:-4px 0 10px">${P.lp.mode==='loss'?`Han perdido ${P.lp.nL} de ${P.lp.nL+P.lp.nW}`:'Los 3 más apretados'}: ${esc(namesList(P.lp.who))}.</div>
+    ${P.lp.items.length?`<ul class="keys">${P.lp.items.map(x=>`<li>${P.lp.mode==='loss'?'En esas derrotas':'En esos partidos'}, ${x.txt}. <b>${x.act}</b></li>`).join('')}</ul><div class="note">Sale de comparar ${P.lp.nL} partidos con ${P.lp.nW}: son pocos, tómalo como pista y no como regla.</div>`:'<div class="sub">En los números no hay nada que se repita en esos partidos.</div>'}</div>`:''}
   <div class="grid2"><div class="panel"><h3>En ataque</h3>${P.katt.map(key).join('')||'<div class="sub">Su defensa no tiene un punto débil claro en los números: jugar nuestro ataque.</div>'}</div>
    <div class="panel"><h3>En defensa</h3>${P.kdef.map(key).join('')||'<div class="sub">Su ataque no destaca en nada concreto: defender como siempre.</div>'}</div></div>
   ${mom||qtab?`<div class="panel"><h3>El partido por momentos</h3>${mom?`<ul class="keys">${mom}</ul>`:''}${qtab}</div>`:''}
@@ -1409,7 +1458,11 @@ async function makeSheet(r){
   const kb=x=>`${x.t}. ${x.why}`;
   const y1=col(M,'EN ATAQUE',PL.katt.length?PL.katt.map(kb):['Su defensa no tiene un punto débil claro: jugar nuestro ataque.'],G2);
   const y2=col(M+colW+6,'EN DEFENSA',PL.kdef.length?PL.kdef.map(kb):['Su ataque no destaca en nada concreto: defender como siempre.'],[180,35,24]);
-  y=Math.max(y1,y2)+3;
+  y=Math.max(y1,y2)+1;
+  if(PL.lp&&PL.lp.items.length){doc.setFont('helvetica','bold');doc.setFontSize(8.3);doc.setTextColor(...INK);
+    const lpT=(PL.lp.mode==='loss'?'En sus derrotas: ':'En sus partidos más apretados: ')+PL.lp.items.map(x=>clean(x.txt)).join('; ')+'.';
+    const ln=doc.splitTextToSize(lpT,CW);doc.text(ln,M,y+2);y+=ln.length*3.7+1;}
+  y+=3;
   // cajas rápidas
   const L=(arr,f,n=4)=>arr.length?arr.slice(0,n).map(f).join(', '):'Nadie destaca';
   const boxes=[
