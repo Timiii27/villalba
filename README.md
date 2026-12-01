@@ -12,6 +12,7 @@ api/logout.js            Cierra la sesión.
 data/liga.json           Datos de la liga (los genera el script). No se publica como archivo.
 data/calendario.csv      Las 22 jornadas con la fecha real de cada partido.
 data/plantillas.csv      Dorsal, nombre, altura y puesto de cada jugador (sacado de la guía de la liga).
+data/videos.csv          Enlace al vídeo de cada partido (se rellena a mano).
 excels/                  Excel de partido de la app Afición FBM (opcionales).
 data/jugadas/            Jugada a jugada de cada partido, leído de la app.
 scripts/capturar_todo.py      Captura el jugada a jugada de los partidos que falten.
@@ -48,6 +49,10 @@ Si la FBM cambia la fecha de un partido, corrígela en `data/calendario.csv`. Si
 Los Excel son opcionales. Si metes el de un partido en `excels/`, se usa como dato oficial y la captura se compara con él jugador por jugador (hace falta `pip install -r scripts/requirements.txt` para leer Excel nuevos; los ya leídos quedan en `data/excel_cache.json`). Para regenerar los datos a mano: `python3 scripts/actualizar_datos.py`. Para capturar un solo partido: ábrelo en la pestaña EN VIVO y ejecuta `bash scripts/capturar_partido.sh`.
 
 Las pantallas en bruto quedan en `jugadas/capturas/` (no se suben a GitHub) y el resultado en `data/jugadas/`.
+
+## Vídeos de los partidos
+
+`data/videos.csv` tiene una fila por partido jugado. Pega el enlace del vídeo (por ejemplo, un `.m3u8` de la retransmisión) al final de la fila de ese partido y ejecuta `python3 scripts/actualizar_datos.py`. En la web aparece un reproductor arriba del análisis de ese partido, una marca ▶ en el calendario y en los partidos de cada equipo, y la lista de vídeos del rival en su plan de partido. Los enlaces solo los ve quien inicia sesión.
 
 ## Probarla en tu ordenador (opcional)
 

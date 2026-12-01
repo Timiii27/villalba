@@ -194,6 +194,14 @@ details.legend dd{margin:0;color:var(--muted)}
 .plist li{padding:9px 6px;border-top:1px solid var(--line);cursor:pointer;border-radius:6px}.plist li:first-child{border-top:0}
 .plist li:hover{background:var(--surface-2)}
 .pl-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}.pl-t{font-size:14px;color:var(--muted);margin-top:2px;line-height:1.45}
+.cam{display:inline-block;font-size:10px;color:#1b1500;background:var(--gold);border-radius:4px;padding:1px 5px;vertical-align:middle}
+.vrows{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
+.vrow{display:flex;align-items:center;gap:12px;text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;color:inherit}
+.vrow:hover{border-color:var(--pine-2)}.vrow.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,var(--surface))}
+.vplay{flex:none;width:34px;height:34px;border-radius:50%;background:var(--gold);color:#1b1500;display:grid;place-items:center;font-size:13px}
+.vinfo{display:grid;gap:1px;min-width:0}.vinfo b{font-size:14.5px;line-height:1.25}
+#vidPlayer video{max-height:72vh}
+.vlist{display:flex;flex-wrap:wrap;gap:8px}.vlist .btn{font-size:14px;padding:8px 12px}
 .chip{font-size:11.5px;font-weight:700;background:var(--chip);border-radius:999px;padding:1px 8px}
 details.fold>summary{cursor:pointer;font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif;font-size:21px;font-weight:600;line-height:1.1}
 .qstrip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -269,6 +277,7 @@ details.more summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(-
     <button data-v="equipo">Equipos</button>
     <button data-v="jugadores">Jugadores</button>
     <button data-v="plan"><span class="lg">Plan de partido</span><span class="sm">Plan</span></button>
+    <button data-v="videos">Vídeos</button>
     <button data-v="cal">Calendario</button>
   </nav>
   <div class="top-actions"><button id="themeBtn" type="button">Tema</button><button id="logout" type="button">Salir</button></div>
@@ -278,6 +287,7 @@ details.more summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(-
   <section class="view" id="v-equipo"></section>
   <section class="view" id="v-jugadores"></section>
   <section class="view" id="v-plan"></section>
+  <section class="view" id="v-videos"></section>
   <section class="view" id="v-cal"></section>
 </main>
 </div>
@@ -860,7 +870,8 @@ function teamSplits(t,gl){
 let curTeam=ME, curView='clasif';
 function setView(v){curView=v;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v?'true':'false'));
   document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
-  ({clasif:renderClasif,equipo:renderTeam,jugadores:renderPlayers,plan:renderPlan,cal:renderCal})[v]();
+  if(typeof stopVideo==='function') stopVideo();
+  ({clasif:renderClasif,equipo:renderTeam,jugadores:renderPlayers,plan:renderPlan,videos:renderVideos,cal:renderCal})[v]();
   window.scrollTo({top:0});}
 function sortableTable(cols,rows,opts={}){
   // cols: [{k,label,l,fmt,cls,title,sortVal}] rows: objects
@@ -997,10 +1008,10 @@ function renderTeam(){
       const otop=PGg[g.i].filter(x=>x.p.t===oppOf(g,t)).sort((a,b)=>b.r.pts-a.r.pts)[0], S=TG[g.i+'_'+t];
       return {gi:g.i,j:g.j,d:g.d,fecha:g.fecha,riv:TS(oppOf(g,t)),cf:home?'Casa':'Fuera',res:my+'-'+op,w:my>op,dif:my-op,p3:div(S.t3m,S.t3a),t3:ma(S.t3m,S.t3a),ro:S.ro,per:S.per,
         top:top?`${NP(top.p)} ${top.r.pts}`:'',otop:otop?`${NP(otop.p)} (${otop.p.pos}) ${otop.r.pts}`:''}});
-    document.getElementById('gameLog').append(sortableTable([{k:'j',label:'J'},{k:'fecha',label:'Fecha',sortVal:r=>r.d},{k:'riv',label:'Rival',l:1,stick:1},{k:'cf',label:'',l:1},{k:'res',label:'Resultado',sortVal:r=>r.dif,fmt:r=>`<b class="${r.w?'pos':'neg'}">${r.w?'V':'D'}</b> ${r.res}`},
+    document.getElementById('gameLog').append(sortableTable([{k:'j',label:'J'},{k:'fecha',label:'Fecha',sortVal:r=>r.d},{k:'riv',label:'Rival',l:1,stick:1},{k:'cf',label:'',l:1},{k:'res',label:'Resultado',sortVal:r=>r.dif,fmt:r=>`<b class="${r.w?'pos':'neg'}">${r.w?'V':'D'}</b> ${r.res}${VID[r.gi]?' '+camIcon:''}`},
       {k:'p3',label:'Triples',fmt:r=>`${pc(r.p3)}<span class="rk">${r.t3}</span>`},{k:'ro',label:'Reb. of.'},{k:'per',label:'Pérdidas'},
       {k:'top',label:mine?'Nuestro máximo anotador':'Su máximo anotador',l:1,nosort:1},{k:'otop',label:'Máximo anotador rival',l:1,nosort:1}],gl,{onRow:i=>openGame(+i,t),rowId:r=>r.gi}));
-    document.getElementById('gameLog').insertAdjacentHTML('beforeend','<div class="note">Pulsa un partido para ver su análisis.</div>'); }
+    document.getElementById('gameLog').insertAdjacentHTML('beforeend','<div class="note">Pulsa un partido para ver su análisis.'+(Object.keys(VID).length?' ▶ = tiene vídeo.':'')+'</div>'); }
   body();
 }
 function tile(v,k,s){return `<div class="tile"><div class="k">${k}</div><div class="v tab-num">${v}</div><div class="s">${s||''}</div></div>`}
@@ -1251,6 +1262,7 @@ function renderPlan(){
   <div class="panel"><h3>Sus jugadores</h3><div class="sub" style="margin:-4px 0 10px">Los 8 que más juegan y qué hace cada uno. Sirve para defenderles y para que el equipo B les imite en el entrenamiento.</div>
    <ul class="plist">${P.scout.map(s=>`<li class="click" data-i="${s.a.p.i}" tabindex="0"><div class="pl-h"><b>${esc(NM(s.a))}</b>${s.start?'<span class="chip">Titular</span>':''}<span class="sub">${esc(s.a.p.pos)}${s.a.p.h?' · '+hm(s.a.p.h):''} · ${f1(s.a.ppg)} puntos</span>${dangerHTML(s.a.danger)}</div><div class="pl-t">${esc(s.txt)}.</div></li>`).join('')}</ul>
    ${P.links.length?`<div class="note"><b>Conexiones que más repiten:</b> ${P.links.map(x=>`${esc(NP(players[x.a]))} asiste a ${esc(NP(players[x.b]))} (${x.n} canastas)`).join('; ')}.</div>`:''}</div>
+  ${(()=>{const gl=teamGames(r).filter(g=>VID[g.i]).reverse(); return gl.length?`<div class="panel"><h3>Sus partidos en vídeo</h3><div class="vlist">${gl.map(g=>`<button class="btn ghost" type="button" data-vg="${g.i}">▶ J${g.j} · ${esc(TS(g.h))} ${g.hp}-${g.ap} ${esc(TS(g.a))}</button>`).join('')}</div><div class="note">Se abre el análisis del partido con el vídeo arriba. Todos los vídeos están en la pestaña Vídeos.</div></div>`:'';})()}
   <details class="panel fold"><summary>Los números, cara a cara</summary><div class="tbl-wrap" style="margin-top:10px"><table class="cmp"><thead><tr><th>Villalba</th><th style="text-align:center">Dato</th><th class="l">${esc(TS(r))}</th></tr></thead><tbody>${cmp}</tbody></table></div><div class="note">En verde, el que es mejor en cada dato. El número pequeño es el puesto en la liga.</div></details>
   <details class="panel fold"><summary>La semana de entrenamientos, día a día</summary><div class="days" style="margin-top:12px">${P.days.map(d=>`<div class="day"><div class="day-h"><b>${d.d}</b> · ${esc(d.t)} <span class="sub">(${d.min} min)</span></div><ol>${d.b.map(([m,x])=>`<li><span class="mins">${m}'</span>${esc(x)}</li>`).join('')}</ol></div>`).join('')}</div><div class="note">Si entrenáis 3 días, junta el día 3 y el 4.</div></details>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" id="planHoja" type="button">Hoja de banquillo</button><button class="btn" id="planTeam" type="button">Ficha completa de ${esc(TS(r))}</button><button class="btn ghost" id="planPdf" type="button">Informe completo en PDF</button></div>`;
@@ -1259,7 +1271,31 @@ function renderPlan(){
   document.getElementById('planHoja').addEventListener('click',()=>makeSheet(r));
   document.getElementById('planTeam').addEventListener('click',()=>{curTeam=r;teamTab='resumen';setView('equipo')});
   const pg=document.getElementById('planGame'); if(pg) pg.addEventListener('click',()=>openGame(h2h[h2h.length-1].i,ME));
+  el.querySelectorAll('[data-vg]').forEach(b=>b.addEventListener('click',()=>openGame(+b.dataset.vg,r)));
   el.querySelectorAll('.plist li').forEach(li=>{const go=()=>openPlayer(+li.dataset.i);li.addEventListener('click',go);li.addEventListener('keydown',e=>{if(e.key==='Enter')go();});});
+}
+/* ---------------- vídeos ---------------- */
+let vidTeam=null, vidGame=null;
+function renderVideos(){
+  const el=document.getElementById('v-videos'); const ng=nextGame(ME);
+  if(vidTeam===null) vidTeam=ng?(ng.h===ME?ng.a:ng.h):'all';
+  const all=games.filter(g=>VID[g.i]).sort((a,b)=>b.d-a.d||b.i-a.i);
+  const list=vidTeam==='all'?all:all.filter(g=>g.h===+vidTeam||g.a===+vidTeam);
+  const cnt=t=>all.filter(g=>g.h===t||g.a===t).length;
+  el.innerHTML=`<div class="view-head"><div><h2>Vídeos</h2><div class="sub">${all.length} partidos con vídeo de ${games.length} jugados. Elige un equipo y pulsa un partido para verlo aquí mismo.</div></div>
+   <label class="filters" style="margin:0"><span class="sub" style="font-weight:600">Equipo</span><select id="vidSel"><option value="all">Todos (${all.length})</option>${D.teams.map((x,i)=>`<option value="${i}" ${String(i)===String(vidTeam)?'selected':''}>${esc(x[0])} (${cnt(i)})</option>`).join('')}</select></label></div>
+  <div class="panel" id="vidPlayer" hidden></div>
+  <div class="panel">${list.length?`<div class="vrows">${list.map(g=>`<button type="button" class="vrow" data-g="${g.i}"><span class="vplay">▶</span><span class="vinfo"><b>${esc(TS(g.h))} ${g.hp} – ${g.ap} ${esc(TS(g.a))}</b><span class="sub">Jornada ${g.j} · ${g.fecha}</span></span></button>`).join('')}</div>`
+    :(all.length?'<div class="sub">Este equipo no tiene ningún partido con vídeo.</div>':'<div class="sub">Todavía no hay vídeos. Se añaden en data/videos.csv.</div>')}</div>`;
+  document.getElementById('vidSel').addEventListener('change',e=>{vidTeam=e.target.value==='all'?'all':+e.target.value;vidGame=null;stopVideo();renderVideos();});
+  const show=gi=>{const g=games[gi], box=document.getElementById('vidPlayer'); vidGame=gi; box.hidden=false;
+    box.innerHTML=`<h3>${esc(TS(g.h))} ${g.hp} – ${g.ap} ${esc(TS(g.a))}</h3><div class="sub" style="margin:-4px 0 10px">Jornada ${g.j} · ${g.fecha}</div><div id="vidBox2"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" type="button" id="vidAn">Ver el análisis del partido</button><a class="btn ghost" style="text-decoration:none" href="${esc(VID[gi])}" target="_blank" rel="noopener">Abrir en otra pestaña</a></div>`;
+    playVideo(VID[gi],document.getElementById('vidBox2'));
+    document.getElementById('vidAn').addEventListener('click',()=>openGame(gi,vidTeam==='all'?null:+vidTeam));
+    el.querySelectorAll('.vrow').forEach(b=>b.classList.toggle('on',+b.dataset.g===gi));
+    box.scrollIntoView&&box.scrollIntoView({block:'start',behavior:'smooth'});};
+  el.querySelectorAll('.vrow').forEach(b=>b.addEventListener('click',()=>show(+b.dataset.g)));
 }
 let calTeam=ME;
 function renderCal(){
@@ -1270,7 +1306,7 @@ function renderCal(){
   el.innerHTML=`<div class="view-head"><div><h2>Calendario</h2><div class="sub">22 jornadas. Los partidos movidos aparecen en su jornada con la fecha real en que se juegan. Pulsa un partido jugado para ver su análisis.</div></div>
    <label class="filters" style="margin:0"><span class="sub" style="font-weight:600">Equipo</span><select id="calSel"><option value="all">Todos</option>${D.teams.map((x,i)=>`<option value="${i}" ${String(i)===String(calTeam)?'selected':''}>${esc(x[0])}</option>`).join('')}</select></label></div>
    <div class="panel">${Object.keys(byJ).map(Number).sort((a,b)=>a-b).map(j=>`<div class="cal-j"><h3>Jornada ${j}</h3>${byJ[j].sort((a,b)=>a.d-b.d).map(x=>{const mine=x.h===ME||x.a===ME;
-     return `<div class="cal-row ${mine?'mine':''} ${x.played?'click':''}" ${x.played?`data-g="${x.gi}" tabindex="0" role="button"`:''}><span class="f">${!x.played&&x.d<new Date().setHours(0,0,0,0)?'Pendiente':x.fecha}</span><span class="h">${esc(TS(x.h))}</span><span class="sc ${x.played&&calTeam!=='all'?((x.h===+calTeam?x.hp>x.ap:x.ap>x.hp)?'pos':'neg'):''}">${x.played?`${x.hp}-${x.ap}`:'–'}</span><span>${esc(TS(x.a))}</span></div>`}).join('')}</div>`).join('')}</div>`;
+     return `<div class="cal-row ${mine?'mine':''} ${x.played?'click':''}" ${x.played?`data-g="${x.gi}" tabindex="0" role="button"`:''}><span class="f">${!x.played&&x.d<new Date().setHours(0,0,0,0)?'Pendiente':x.fecha}</span><span class="h">${esc(TS(x.h))}</span><span class="sc ${x.played&&calTeam!=='all'?((x.h===+calTeam?x.hp>x.ap:x.ap>x.hp)?'pos':'neg'):''}">${x.played?`${x.hp}-${x.ap}`:'–'}</span><span>${esc(TS(x.a))}${x.played&&VID[x.gi]?' '+camIcon:''}</span></div>`}).join('')}</div>`).join('')}</div>`;
   document.getElementById('calSel').addEventListener('change',e=>{calTeam=e.target.value==='all'?'all':+e.target.value;renderCal();});
   el.querySelectorAll('.cal-row[data-g]').forEach(x=>{const go=()=>openGame(+x.dataset.g,calTeam==='all'?null:+calTeam);x.addEventListener('click',go);x.addEventListener('keydown',e=>{if(e.key==='Enter')go();});});
 }
@@ -1291,6 +1327,29 @@ function ptsChart(p){
   pts.forEach(q=>s+=`<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="var(--gold)"/>`);
   return s+'</svg>';
 }
+/* ---------------- vídeo de un partido ---------------- */
+const VID=D.videos||{};
+const camIcon='<span class="cam" title="Tiene vídeo" aria-label="Tiene vídeo">▶</span>';
+let hlsObj=null;
+function stopVideo(){ if(hlsObj){try{hlsObj.destroy()}catch(e){} hlsObj=null;} document.querySelectorAll('#dlg video, #v-videos video').forEach(v=>{try{v.pause();v.removeAttribute('src');v.load()}catch(e){}}); }
+function loadHls(){return new Promise((ok,ko)=>{ if(window.Hls) return ok(); const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js'; sc.onload=ok; sc.onerror=ko; document.head.appendChild(sc); });}
+async function playVideo(url,box){
+  stopVideo();
+  box.innerHTML='<video controls playsinline preload="metadata" style="width:100%;border-radius:10px;background:#000;display:block"></video><div class="note" id="vidMsg">Cargando el vídeo…</div>';
+  const v=box.querySelector('video'), msg=box.querySelector('#vidMsg');
+  const fail=()=>{msg.innerHTML='No se ha podido cargar el vídeo aquí. <a class="link" href="'+esc(url)+'" target="_blank" rel="noopener">Ábrelo en otra pestaña</a> (en iPhone, iPad y Safari se reproduce directamente).';};
+  const ready=()=>{msg.textContent='Se puede poner a pantalla completa y cambiar la velocidad desde los controles del vídeo.';};
+  if(!/\.m3u8(\?|$)/i.test(url)){ v.src=url; v.addEventListener('loadedmetadata',ready,{once:true}); v.addEventListener('error',fail,{once:true}); return; }
+  if(v.canPlayType('application/vnd.apple.mpegurl')){ v.src=url; v.addEventListener('loadedmetadata',ready,{once:true}); v.addEventListener('error',fail,{once:true}); return; }
+  try{ await loadHls(); }catch(e){ return fail(); }
+  if(!window.Hls||!Hls.isSupported()) return fail();
+  hlsObj=new Hls(); hlsObj.on(Hls.Events.MANIFEST_PARSED,ready); hlsObj.on(Hls.Events.ERROR,(e,d)=>{ if(d&&d.fatal) fail(); });
+  hlsObj.loadSource(url); hlsObj.attachMedia(v);
+}
+function videoPanel(g){ const url=VID[g.i]; if(!url) return '';
+  return `<div class="panel"><h3>Vídeo del partido</h3><div id="vidBox"><button class="btn gold" type="button" id="vidBtn">▶ Ver el vídeo</button> <a class="link" style="margin-left:10px" href="${esc(url)}" target="_blank" rel="noopener">Abrir en otra pestaña</a></div></div>`; }
+document.getElementById('dlg').addEventListener('close',stopVideo);
+
 /* ---------------- análisis de un partido ---------------- */
 /* números de un equipo en uno o varios partidos (n = cuántos); S = lo suyo, O = lo del rival */
 function lineOf(S,O,n){ n=n||1; const P=(poss(S)+poss(O))/2;
@@ -1357,6 +1416,7 @@ function openGame(gi,persp){
      ${P.up.length?`<div class="note"><b>Por encima de su media:</b> ${esc(namesList(P.up.map(nm)))}.</div>`:''}${P.dn.length?`<div class="note"><b>Por debajo:</b> ${esc(namesList(P.dn.map(nm)))}.</div>`:''}</div>`;};
   dlg.innerHTML=`<div class="dlg-head"><div><div class="meta">Jornada ${g.j} · ${g.fecha}${PBP[g.i]?' · con jugada a jugada':''}</div><h2>${esc(TS(g.h))} ${g.hp} – ${g.ap} ${esc(TS(g.a))}</h2><div class="meta">${exp}</div></div><button class="close" type="button" id="dlgClose">Cerrar</button></div>
   <div class="dlg-body">
+   ${videoPanel(g)}
    ${pbpGameHTML(g)}
    <div class="panel"><h3>Por qué se decidió</h3><div class="tbl-wrap"><table><thead><tr><th class="l">Factor</th><th>${esc(TS(g.h))}</th><th>${esc(TS(g.a))}</th></tr></thead><tbody>${ff.map(([n,k,low])=>{const a=LH[k],b=LA[k],ha=low?a<b:a>b,hb=low?b<a:b>a;
      return `<tr><td class="l">${n}</td><td class="${ha?'pos':''}">${ha?'<b>':''}${pc1(a)}${ha?'</b>':''}</td><td class="${hb?'pos':''}">${hb?'<b>':''}${pc1(b)}${hb?'</b>':''}</td></tr>`}).join('')}
@@ -1367,6 +1427,7 @@ function openGame(gi,persp){
    <div class="panel"><h3>Jugadores</h3><div id="gmSeg" style="margin-bottom:8px"></div><div id="gmTbl"></div><div class="note">Entre paréntesis, su media de puntos en el resto de partidos${PBP[g.i]?'; en gris, sus puntos en cada cuarto':''}. Pulsa un jugador para ver su ficha.</div></div>
   </div>`;
   let cur=first;
+  stopVideo(); const vb0=document.getElementById('vidBtn'); if(vb0) vb0.addEventListener('click',()=>playVideo(VID[g.i],document.getElementById('vidBox')));
   const RG=pbpGame(g.i), QS=RG?[...Array(RG.nq).keys()].map(i=>i+1):[];
   function drawPlayers(){const ps=gamePlayers(cur,g), box=document.getElementById('gmTbl');
     box.innerHTML='<div class="tbl-wrap"><table><thead><tr><th class="l stick">Jugador</th><th>Min</th><th>Pts</th>'+QS.map(q=>`<th class="qcol">${qLabel(q)}</th>`).join('')+'<th>T3</th><th>Reb</th><th>As</th><th>FP</th><th>+/-</th><th>Val</th></tr></thead><tbody>'+
@@ -1399,6 +1460,7 @@ function pctBars(a){
     `</div><div class="note">Barra llena: el mejor de la liga. En amarillo, donde está entre los mejores.</div>`;
 }
 function openPlayer(i){
+  stopVideo();
   const p=players[i], a=PA[i], dlg=document.getElementById('dlg'); const K=playerKeys(a);
   const l3=playerAgg(p,'l3'), rg=regLabel(a);
   dlg.innerHTML=`<div class="dlg-head"><div><div class="meta">${esc(TF(p.t))}</div><h2><span class="dorsal" style="font-size:22px;background:var(--gold);color:#1b1500">${esc(p.num)}</span>${esc(p.name)}</h2><div class="meta">${esc(posRole(p,a.role))}. ${a.n} partidos jugados. Peligrosidad ${DL[a.danger]} ${dangerHTML(a.danger)}</div></div><button class="close" type="button" id="dlgClose">Cerrar</button></div>

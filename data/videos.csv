@@ -1,0 +1,54 @@
+jornada;fecha;local;visitante;video
+1;26/09/2026;UROS DE RIVAS;BASKET TORREJON;
+1;26/09/2026;C.D. TAJAMAR;SALTIUM ALCORCÓN BASKET;
+1;26/09/2026;SANJORGE MADRID;JANSEN BT;https://files.livearenasports.com/files/901bc1e0-d6df-42e9-8226-ae6b57542930
+1;27/09/2026;BALONCESTO ALCALA;C.B. GETAFE;https://files.livearenasports.com/files/000921f5-6ab0-472a-9d63-48dfc3501bbc
+1;27/09/2026;VILLALBA GILMAR;ADC BOADILLA;https://files.livearenasports.com/files/6cbc424d-e303-4a8c-8d91-2fd30ec45e44
+2;03/10/2026;JANSEN BT;UROS DE RIVAS;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ab8438f8775e6f416079fc0/pgm/index.m3u8
+2;03/10/2026;SALTIUM ALCORCÓN BASKET;VILLALBA GILMAR;https://files.livearenasports.com/files/1000d000-9c01-47fb-8dab-4fb70e7a4c9a
+2;03/10/2026;BASKET TORREJON;SAN VIATOR;https://files.livearenasports.com/files/8c68726a-9a6c-4552-964a-fd4583ad0280
+2;04/10/2026;MAJADAHONDA;C.D. TAJAMAR;
+2;04/10/2026;C.B. GETAFE;SANJORGE MADRID;
+2;07/10/2026;ADC BOADILLA;BALONCESTO ALCALA;
+3;10/10/2026;UROS DE RIVAS;C.B. GETAFE;
+3;10/10/2026;SAN VIATOR;JANSEN BT;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ac17e05aa3c148f94f190a0/pgm/index.m3u8
+3;10/10/2026;C.D. TAJAMAR;BASKET TORREJON;
+3;10/10/2026;ADC BOADILLA;SALTIUM ALCORCÓN BASKET;
+3;11/10/2026;BALONCESTO ALCALA;SANJORGE MADRID;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ac4d0eb08101211a6979c28/pgm/index.m3u8
+3;11/10/2026;VILLALBA GILMAR;MAJADAHONDA;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ac4df8408101211a6979c5e/pgm/index.m3u8
+4;17/10/2026;SALTIUM ALCORCÓN BASKET;BALONCESTO ALCALA;https://files.livearenasports.com/files/b9c86836-9ae5-4818-aaef-2c532e473720
+4;17/10/2026;BASKET TORREJON;VILLALBA GILMAR;https://files.livearenasports.com/files/3a0f5ab6-3363-4143-bb4d-27e0ab910a91
+4;17/10/2026;JANSEN BT;C.D. TAJAMAR;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6acab8b4afd804d213bee8b5/pgm/index.m3u8
+4;17/10/2026;SANJORGE MADRID;UROS DE RIVAS;https://files.livearenasports.com/files/1c526a8e-638b-41a5-a32b-4f137c936d33
+4;18/10/2026;MAJADAHONDA;ADC BOADILLA;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ace6016afd804d213bf03c2/pgm/index.m3u8
+4;18/10/2026;C.B. GETAFE;SAN VIATOR;
+5;24/10/2026;SAN VIATOR;SANJORGE MADRID;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ad3f31d81669e91806c6efe/pgm/index.m3u8
+5;24/10/2026;C.D. TAJAMAR;C.B. GETAFE;https://files.livearenasports.com/files/b3e4f706-6b35-4b67-be4c-6be23d19654f
+5;24/10/2026;ADC BOADILLA;BASKET TORREJON;https://files.livearenasports.com/files/af3de3ea-1e82-4aa3-9803-6702d8843f01
+5;24/10/2026;SALTIUM ALCORCÓN BASKET;MAJADAHONDA;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ad646d7982fc701cdf8322a/pgm/index.m3u8
+5;25/10/2026;VILLALBA GILMAR;JANSEN BT;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ad645b1982fc701cdf83222/pgm/index.m3u8
+5;25/10/2026;BALONCESTO ALCALA;UROS DE RIVAS;
+6;06/11/2026;MAJADAHONDA;BALONCESTO ALCALA;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6aea1c143d5b96caf33022b4/pgm/index.m3u8
+6;07/11/2026;UROS DE RIVAS;SAN VIATOR;
+6;07/11/2026;SANJORGE MADRID;C.D. TAJAMAR;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6aea21bef7da6b49e0e0bc2e/pgm/index.m3u8
+6;07/11/2026;JANSEN BT;ADC BOADILLA;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ae676326b33fbed25629f46/pgm/index.m3u8
+6;08/11/2026;C.B. GETAFE;VILLALBA GILMAR;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6aea1ef93d5b96caf33022be/pgm/index.m3u8
+7;14/11/2026;ADC BOADILLA;C.B. GETAFE;https://files.livearenasports.com/files/e0c092e2-100e-4599-bc94-0bab4c71564a
+7;14/11/2026;C.D. TAJAMAR;UROS DE RIVAS;https://files.livearenasports.com/files/a0d4a3d4-99c2-41aa-9ae3-37829b06a78f
+7;15/11/2026;VILLALBA GILMAR;SANJORGE MADRID;https://files.livearenasports.com/files/18a4ca60-16f9-4a3a-8b0d-42ba92762f37
+7;15/11/2026;MAJADAHONDA;BASKET TORREJON;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6af5e5a835f2a635ae504218/pgm/index.m3u8
+7;15/11/2026;BALONCESTO ALCALA;SAN VIATOR;
+8;21/11/2026;JANSEN BT;MAJADAHONDA;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6af8eb2c35f2a635ae505568/pgm/index.m3u8
+8;21/11/2026;UROS DE RIVAS;VILLALBA GILMAR;
+8;21/11/2026;SAN VIATOR;C.D. TAJAMAR;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6af8eb2735f2a635ae505562/pgm/index.m3u8
+8;21/11/2026;BASKET TORREJON;BALONCESTO ALCALA;
+8;22/11/2026;C.B. GETAFE;SALTIUM ALCORCÓN BASKET;
+8;27/11/2026;SANJORGE MADRID;ADC BOADILLA;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6b05665c22e6344ca33afbbc/pgm/index.m3u8
+9;28/11/2026;ADC BOADILLA;UROS DE RIVAS;https://files.livearenasports.com/files/8770e8c7-e19d-48c5-87e7-29a546c5f216
+9;28/11/2026;BASKET TORREJON;JANSEN BT;
+9;28/11/2026;SALTIUM ALCORCÓN BASKET;SANJORGE MADRID;
+9;29/11/2026;BALONCESTO ALCALA;C.D. TAJAMAR;
+9;29/11/2026;MAJADAHONDA;C.B. GETAFE;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6b0377208e96cd0e9767ed21/pgm/index.m3u8
+9;29/11/2026;VILLALBA GILMAR;SAN VIATOR;https://files.livearenasports.com/files/648798d2-3db5-42c1-ac16-2b938bd8df86
+12;27/09/2026;MAJADAHONDA;SAN VIATOR;https://lasbroadcastsprod-standard.b-cdn.net/broadcasts/6ab5135749a61f331cee391e/pgm/index.m3u8
+17;08/11/2026;SALTIUM ALCORCÓN BASKET;BASKET TORREJON;https://files.livearenasports.com/files/00197f87-4d67-4984-ad83-4ef79cea2795

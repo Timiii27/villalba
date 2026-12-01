@@ -25,6 +25,7 @@ PLANT = os.path.join(ROOT, "data", "plantillas.csv")
 OUT = os.path.join(ROOT, "data", "liga.json")
 CACHE = os.path.join(ROOT, "data", "excel_cache.json")   # Excel ya leídos, para no depender de openpyxl cada vez
 JUG = os.path.join(ROOT, "data", "jugadas")
+VIDEOS = os.path.join(ROOT, "data", "videos.csv")   # enlace al vídeo de cada partido (se rellena a mano)
 MI_EQUIPO = "VILLALBA GILMAR"
 
 SHORT = {"MAJADAHONDA": "Majadahonda", "SANJORGE MADRID": "San Jorge", "ADC BOADILLA": "Boadilla",
@@ -235,13 +236,34 @@ def main():
     last = max(games, key=lambda g: to_date(g[1]))[1] if games else hoy.strftime("%d/%m/%Y")
     data = dict(updated=last, teams=[[SHORT[t], FULL[t]] for t in TEAMS], me=TID[MI_EQUIPO], games=games,
                 tg=tg, players=names, pg=pg, fut=fut, cols=COLS)
+    # vídeos: data/videos.csv tiene una fila por partido jugado; se conserva lo escrito y se añaden los partidos nuevos
+    vids, extra = {}, []
+    if os.path.exists(VIDEOS):
+        with open(VIDEOS, encoding="utf-8") as fh:
+            for line in list(fh)[1:]:
+                c = [x.strip() for x in line.rstrip("\n").split(";")]
+                if len(c) >= 5 and c[4]:
+                    if (c[2], c[3]) in cal:
+                        vids[(c[2], c[3])] = c[4]
+                    else:
+                        extra.append(line.rstrip("\n"))
+    with open(VIDEOS, "w", encoding="utf-8") as fh:
+        fh.write("jornada;fecha;local;visitante;video\n")
+        for g in sorted(games, key=lambda g: (g[0], to_date(g[1]))):
+            k = (TEAMS[g[2]], TEAMS[g[3]])
+            fh.write(f"{g[0]};{g[1]};{k[0]};{k[1]};{vids.get(k, '')}\n")
+        for line in extra:
+            fh.write(line + "\n")
+    videos = {str(i): vids[(TEAMS[g[2]], TEAMS[g[3]])] for i, g in enumerate(games) if (TEAMS[g[2]], TEAMS[g[3]]) in vids}
+    if videos:
+        data["videos"] = videos
     pbp, pbp_ok = jugadas.load_for_web(data)
     if pbp:
         data["pbp"], data["pbp_ok"] = pbp, pbp_ok
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
     print(f"OK: {len(games)} partidos, {len(names)} jugadores, {len(fut)} partidos pendientes. Datos hasta el {last}."
-          + (f" Jugada a jugada de {len(pbp)} partidos." if pbp else ""))
+          + (f" Jugada a jugada de {len(pbp)} partidos." if pbp else "") + (f" Vídeo de {len(videos)} partidos." if videos else ""))
     for a in avisos:
         print("AVISO:", a)
     if sin_ficha:
