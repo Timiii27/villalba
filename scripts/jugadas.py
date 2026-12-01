@@ -5,7 +5,8 @@ Lo llama scripts/actualizar_datos.py; también se puede ejecutar solo:
     python3 scripts/jugadas.py
 
 Lee jugadas/capturas/<carpeta>/*.xml y guarda un archivo por partido en data/jugadas/.
-Cada partido se compara con su Excel para avisar si falta alguna jugada.
+Cada partido se compara con su Excel para avisar si falta alguna jugada. Si un partido no tiene Excel, se comprueba
+con el marcador de la app y su estadística se saca del propio jugada a jugada (box_from_events).
 """
 import glob, json, os, re, unicodedata, xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
@@ -187,6 +188,53 @@ def load_for_web(liga):
     return out, okd
 
 
+BOX_COLS = ["min", "pts", "t2m", "t2a", "t3m", "t3a", "tlm", "tla", "rd", "ro", "as", "rec", "per", "tap", "tr", "fc", "fr", "val"]
+def box_from_events(ev):
+    """Estadística del partido sacada del jugada a jugada. ev: [cuarto, segundos que quedan, lado, dorsal, código, nombre, ...]"""
+    perlen = lambda q: 600 if q <= 4 else 300
+    P = {}
+    def pl(s, num, name):
+        k = (s, str(num), name)
+        if k not in P:
+            P[k] = dict(side=s, num=str(num), name=name, sec=0.0, pm=0, **{c: 0 for c in BOX_COLS})
+        return P[k]
+    on = [set(), set()]; per = 0; clock = 0; total = 0
+    def tick(dt):
+        if dt <= 0: return
+        for s in (0, 1):
+            for k in on[s]: P[k]["sec"] += dt
+    for e in ev:
+        q, c, s, num, code, name = e[:6]
+        if q != per:
+            if per: tick(clock)
+            per, clock, on = q, perlen(q), [set(), set()]
+            total += perlen(q)
+        tick(clock - c); clock = c
+        p = pl(s, num, name); k = (s, str(num), name)
+        if code == "in": on[s].add(k); continue
+        if code == "out": on[s].discard(k); continue
+        pts = {"2m": 2, "3m": 3, "1m": 1}.get(code, 0)
+        if code in ("2m", "2x"): p["t2a"] += 1; p["t2m"] += code == "2m"
+        elif code in ("3m", "3x"): p["t3a"] += 1; p["t3m"] += code == "3m"
+        elif code in ("1m", "1x"): p["tla"] += 1; p["tlm"] += code == "1m"
+        elif code in ("rd", "ro", "as", "rec", "per", "tap", "tr", "fc", "fr"): p[code] += 1
+        if pts:
+            p["pts"] += pts
+            for sd in (0, 1):
+                for kk in on[sd]: P[kk]["pm"] += pts if sd == s else -pts
+    if per: tick(clock)
+    for p in P.values():
+        p["min"] = round(p["sec"] / 60, 2)
+        p["val"] = (p["pts"] + p["rd"] + p["ro"] + p["as"] + p["rec"] + p["tap"] + p["fr"]
+                    - (p["t2a"] - p["t2m"]) - (p["t3a"] - p["t3m"]) - (p["tla"] - p["tlm"]) - p["per"] - p["tr"] - p["fc"])
+    tot = []
+    for s in (0, 1):
+        t = {c: sum(p[c] for p in P.values() if p["side"] == s) for c in BOX_COLS}
+        t["min"] = round(5 * total / 60, 2)
+        tot.append(t)
+    return list(P.values()), tot, total
+
+
 def tally(events):
     st = defaultdict(Counter)
     for e in events:
@@ -251,11 +299,20 @@ def process_folder(folder, liga):
         ok = sh == g[4] and sa == g[5] and big == 0 and small <= 2
         if ok and not exact:
             rep.append("  Se da por buena: los puntos cuadran y solo difiere algún detalle de una unidad.")
-    else:
-        rep.append("  AVISO: no encuentro este partido entre los Excel; se guarda igualmente.")
+    ev = [[e["per"], e["clock"], e["side"], e["num"], e["code"], e["name"], e["act"]] for e in events if e["code"] not in ("award",)]
+    if gi is None:
+        # sin Excel: se comprueba con el marcador de la cabecera y con que siempre haya cinco jugadores por equipo en pista
+        P, T, total = box_from_events(ev)
+        hs = list(scores[0][0]) if scores else None
+        mins = [sum(x["sec"] for x in P if x["side"] == sd) / (5 * total) if total else 0 for sd in (0, 1)]
+        pts_ok = hs is not None and [T[0]["pts"], T[1]["pts"]] == hs
+        min_ok = all(0.93 <= m <= 1.07 for m in mins)
+        ok = bool(pts_ok and min_ok and not unk)
+        rep.append(f"  Sin Excel. Puntos leídos {T[0]['pts']}-{T[1]['pts']}; marcador de la app {hs[0]}-{hs[1]}." if hs else "  Sin Excel y sin marcador en la cabecera.")
+        if not min_ok:
+            rep.append("  AVISO: los cambios no cuadran (no siempre hay cinco jugadores por equipo en pista): falta alguna jugada.")
     data = dict(home=home, away=away, score=list(scores[0][0]) if scores else None, game=gi, ok=ok,
-                source=os.path.basename(folder),
-                ev=[[e["per"], e["clock"], e["side"], e["num"], e["code"], e["name"], e["act"]] for e in events if e["code"] not in ("award",)])
+                source=os.path.basename(folder), ev=ev)
     return data, "\n".join(rep)
 
 
@@ -280,7 +337,7 @@ def main(liga=None, quiet=False):
     for k, (data, rep) in best.items():
         with open(os.path.join(OUTD, k + ".json"), "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
-    msgs = [rep for data, rep in best.values() if not data.get("ok") or "·" in rep or "AVISO" in rep]
+    msgs = [rep for data, rep in best.values() if not data.get("ok") or "·" in rep or "AVISO" in rep or "Sin Excel" in rep]
     if best and not quiet:
         n_ok = sum(1 for d, _ in best.values() if d.get("ok"))
         print(f"Jugada a jugada: {len(best)} partidos capturados, {n_ok} cuadran con su Excel.")

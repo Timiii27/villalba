@@ -12,8 +12,10 @@ api/logout.js            Cierra la sesión.
 data/liga.json           Datos de la liga (los genera el script). No se publica como archivo.
 data/calendario.csv      Las 22 jornadas con la fecha real de cada partido.
 data/plantillas.csv      Dorsal, nombre, altura y puesto de cada jugador (sacado de la guía de la liga).
-excels/                  Los Excel de cada partido descargados de la app Afición FBM.
-scripts/actualizar_datos.py   Convierte los Excel en data/liga.json.
+excels/                  Excel de partido de la app Afición FBM (opcionales).
+data/jugadas/            Jugada a jugada de cada partido, leído de la app.
+scripts/capturar_todo.py      Captura el jugada a jugada de los partidos que falten.
+scripts/actualizar_datos.py   Genera data/liga.json a partir del jugada a jugada y de los Excel que haya.
 ```
 
 Los datos solo salen del servidor después de iniciar sesión, así que aunque alguien abra la web no ve nada sin la contraseña.
@@ -31,31 +33,21 @@ Los datos solo salen del servidor después de iniciar sesión, así que aunque a
 
 ## Actualizar los datos después de cada jornada
 
-1. Descarga en la app Afición FBM el Excel de cada partido nuevo y mételo en `excels/` (el nombre da igual; los repetidos se ignoran solos).
-2. Si la FBM ha cambiado la fecha de algún partido, corrígela en `data/calendario.csv`.
-   Si aparece un jugador nuevo, añádelo a `data/plantillas.csv` con su puesto (el script avisa de los que no encuentra; mientras tanto, la web estima su puesto por sus números).
-3. Ejecuta, desde la carpeta del repositorio:
-   ```
-   pip install -r scripts/requirements.txt
-   python scripts/actualizar_datos.py
-   ```
-   El script dice cuántos partidos hay, hasta qué fecha llegan los datos y qué partidos con fecha ya pasada no tienen Excel (aplazados o archivos que faltan).
-4. Sube los cambios a GitHub (`git add . && git commit -m "Jornada X" && git push`). Vercel vuelve a publicar la web solo.
-
-## Jugada a jugada (cuartos, parciales, quintetos)
-
-El Excel no trae nada por cuartos. Para tenerlo, se lee el jugada a jugada de la app Afición FBM abierta en BlueStacks (Mac):
+No hace falta descargar los Excel: todo sale del jugada a jugada de la app Afición FBM abierta en BlueStacks (Mac).
 
 1. Solo la primera vez: en BlueStacks, Ajustes → Avanzado → activa **Android Debug Bridge**. En la Terminal: `brew install android-platform-tools`.
-2. En la app, abre Villalba → PARTIDOS → Por jornadas y ejecuta:
+2. En la app, abre Villalba → PARTIDOS → Por jornadas y ejecuta, desde la carpeta del repositorio:
    ```
    caffeinate -dims python3 -u scripts/capturar_todo.py
    ```
-   Entra solo en cada partido jugado, lo captura, comprueba que cuadra con su Excel y pasa al siguiente (unos 7-8 minutos por partido). Se salta los que ya estén bien, así que cada semana solo hace los nuevos. Cierra los anuncios que salgan y funciona con la app en español o en inglés. Lo que hace queda en `jugadas/noche_log.txt`.
-   Para un solo partido: ábrelo en la pestaña EN VIVO y ejecuta `bash scripts/capturar_partido.sh`.
-3. Ejecuta `python3 scripts/actualizar_datos.py`. Dice cuántos partidos cuadran con su Excel y avisa de los que no.
+   Entra solo en cada partido terminado que falte (los saca de `data/calendario.csv`), lo captura y comprueba que los puntos leídos coinciden con el marcador de la app (unos 7-8 minutos por partido). Se salta los que ya están y los que aún no se han jugado. Cierra los anuncios y funciona con la app en español o en inglés. Al terminar actualiza `data/liga.json`. Lo que hace queda en `jugadas/noche_log.txt`.
+3. Sube los cambios a GitHub (`git add . && git commit -m "Jornada X" && git push`). Vercel vuelve a publicar la web solo.
 
-Las pantallas en bruto quedan en `jugadas/capturas/` (no se suben a GitHub) y el resultado en `data/jugadas/`. En la web aparece en el análisis de cada partido, en la pestaña Análisis de cada equipo, en la ficha de cada jugador y en las claves, solo para los partidos capturados.
+Si la FBM cambia la fecha de un partido, corrígela en `data/calendario.csv`. Si aparece un jugador nuevo, añádelo a `data/plantillas.csv` con su puesto (mientras tanto, la web lo estima por sus números).
+
+Los Excel son opcionales. Si metes el de un partido en `excels/`, se usa como dato oficial y la captura se compara con él jugador por jugador (hace falta `pip install -r scripts/requirements.txt` para leer Excel nuevos; los ya leídos quedan en `data/excel_cache.json`). Para regenerar los datos a mano: `python3 scripts/actualizar_datos.py`. Para capturar un solo partido: ábrelo en la pestaña EN VIVO y ejecuta `bash scripts/capturar_partido.sh`.
+
+Las pantallas en bruto quedan en `jugadas/capturas/` (no se suben a GitHub) y el resultado en `data/jugadas/`.
 
 ## Probarla en tu ordenador (opcional)
 

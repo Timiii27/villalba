@@ -13,13 +13,18 @@ Uso (desde la raíz del repositorio):
 import glob, json, os, re, sys, unicodedata
 from datetime import date
 from difflib import SequenceMatcher
-from openpyxl import load_workbook
+try:
+    from openpyxl import load_workbook
+except ImportError:  # solo hace falta para leer Excel nuevos
+    load_workbook = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXCELS = os.path.join(ROOT, "excels")
 CAL = os.path.join(ROOT, "data", "calendario.csv")
 PLANT = os.path.join(ROOT, "data", "plantillas.csv")
 OUT = os.path.join(ROOT, "data", "liga.json")
+CACHE = os.path.join(ROOT, "data", "excel_cache.json")   # Excel ya leídos, para no depender de openpyxl cada vez
+JUG = os.path.join(ROOT, "data", "jugadas")
 MI_EQUIPO = "VILLALBA GILMAR"
 
 SHORT = {"MAJADAHONDA": "Majadahonda", "SANJORGE MADRID": "San Jorge", "ADC BOADILLA": "Boadilla",
@@ -131,10 +136,20 @@ def main():
             if line.strip():
                 j, h, a, f = line.strip().split(";")
                 cal[(h, a)] = (int(j), f)
-    games, tg, names, nidx, pg, seen, avisos = [], [], [], {}, [], set(), []
-    parsed = []
+    seen, avisos, parsed = set(), [], []
+    cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
+    new_cache, sin_leer = {}, []
     for f in sorted(glob.glob(os.path.join(EXCELS, "*.xlsx"))):
-        home, away, players, totals = parse_excel(f)
+        k, size = os.path.basename(f), os.path.getsize(f)
+        if k in cache and cache[k]["size"] == size:
+            c = cache[k]
+            home, away, players, totals = c["home"], c["away"], c["players"], c["totals"]
+        elif load_workbook is None:
+            sin_leer.append(k)
+            continue
+        else:
+            home, away, players, totals = parse_excel(f)
+        new_cache[k] = dict(size=size, home=home, away=away, players=players, totals=totals)
         for t in (home, away):
             if t not in TID:
                 sys.exit(f"Equipo desconocido '{t}' en {os.path.basename(f)}. Añádelo a SHORT y FULL.")
@@ -146,23 +161,58 @@ def main():
             avisos.append(f"{home} - {away} ({os.path.basename(f)}) no está en el calendario: se ignora.")
             continue
         parsed.append((home, away, players, totals))
+    if new_cache != cache:
+        with open(CACHE, "w", encoding="utf-8") as fh:
+            json.dump(new_cache, fh, ensure_ascii=False, separators=(",", ":"))
+    if sin_leer:
+        avisos.append(f"{len(sin_leer)} Excel nuevos sin leer porque falta openpyxl (python3 -m pip install openpyxl): " + ", ".join(sin_leer))
     to_date = lambda s: tuple(int(x) for x in reversed(s.split("/")))
-    parsed.sort(key=lambda x: (to_date(cal[(x[0], x[1])][1]), cal[(x[0], x[1])][0]))
-    for gi, (home, away, players, totals) in enumerate(parsed):
-        j, fecha = cal[(home, away)]
-        games.append([j, fecha, TID[home], TID[away], totals[home]["pts"], totals[away]["pts"]])
-        for t in (home, away):
-            tg.append([gi, TID[t]] + [totals[t][c] for c in COLS])
-        for p in players:
-            if p["name"] == "NOMBRE":
-                continue
-            if p["min"] == 0 and not any(p[c] for c in ("pts", "rd", "ro", "as", "fc")):
-                continue
-            key = (p["team"], p["name"])
-            if key not in nidx:
-                nidx[key] = len(names)
-                names.append([title(p["name"]), TID[p["team"]]])
-            pg.append([gi, nidx[key], p["num"]] + [p[c] for c in COLS] + [p["pm"]])
+
+    def build(parsed):
+        games, tg, names, nidx, pg = [], [], [], {}, []
+        parsed = sorted(parsed, key=lambda x: (to_date(cal[(x[0], x[1])][1]), cal[(x[0], x[1])][0]))
+        for gi, (home, away, players, totals) in enumerate(parsed):
+            j, fecha = cal[(home, away)]
+            games.append([j, fecha, TID[home], TID[away], totals[home]["pts"], totals[away]["pts"]])
+            for t in (home, away):
+                tg.append([gi, TID[t]] + [totals[t][c] for c in COLS])
+            for p in players:
+                if p["name"] == "NOMBRE":
+                    continue
+                if p["min"] == 0 and not any(p[c] for c in ("pts", "rd", "ro", "as", "fc")):
+                    continue
+                key = (p["team"], p["name"])
+                if key not in nidx:
+                    nidx[key] = len(names)
+                    names.append([title(p["name"]), TID[p["team"]]])
+                pg.append([gi, nidx[key], p["num"]] + [p[c] for c in COLS] + [p["pm"]])
+        return games, tg, names, nidx, pg
+
+    # jugada a jugada (capturas de scripts/capturar_todo.py): se comprueba con los Excel que haya...
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import jugadas
+    games, tg, names, nidx, pg = build(parsed)
+    liga0 = dict(teams=[[SHORT[t], FULL[t]] for t in TEAMS], games=games, tg=tg, players=names, pg=pg, cols=COLS)
+    jugadas.main(liga=liga0)
+    # ...y los partidos sin Excel salen del propio jugada a jugada
+    sin_excel, malas = [], []
+    for f in sorted(glob.glob(os.path.join(JUG, "*.json"))):
+        d = json.load(open(f, encoding="utf-8"))
+        th, ta = jugadas.team_id(d["home"], liga0), jugadas.team_id(d["away"], liga0)
+        if th is None or ta is None:
+            continue
+        home, away = TEAMS[th], TEAMS[ta]
+        if (home, away) in seen or (home, away) not in cal:
+            continue
+        if not d.get("ok"):
+            malas.append(f"{SHORT[home]} - {SHORT[away]}")
+            continue
+        P, T, _ = jugadas.box_from_events(d["ev"])
+        players = [dict(x, team=home if x["side"] == 0 else away) for x in P]
+        parsed.append((home, away, players, {home: T[0], away: T[1]}))
+        seen.add((home, away))
+        sin_excel.append(f"{SHORT[home]} - {SHORT[away]}")
+    games, tg, names, nidx, pg = build(parsed)
     # puesto y altura desde la guía (se emparejan por nombre; el dorsal ayuda a desempatar)
     plant, sin_ficha = load_plantillas(), []
     dors = {}
@@ -185,10 +235,6 @@ def main():
     last = max(games, key=lambda g: to_date(g[1]))[1] if games else hoy.strftime("%d/%m/%Y")
     data = dict(updated=last, teams=[[SHORT[t], FULL[t]] for t in TEAMS], me=TID[MI_EQUIPO], games=games,
                 tg=tg, players=names, pg=pg, fut=fut, cols=COLS)
-    # jugada a jugada (capturas de scripts/capturar_partido.sh), si las hay
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import jugadas
-    jugadas.main(liga=data)
     pbp, pbp_ok = jugadas.load_for_web(data)
     if pbp:
         data["pbp"], data["pbp_ok"] = pbp, pbp_ok
@@ -201,8 +247,12 @@ def main():
     if sin_ficha:
         print(f"{len(sin_ficha)} jugadores sin puesto en data/plantillas.csv (la web lo estima por sus números):")
         print("  " + ", ".join(sin_ficha))
+    if sin_excel:
+        print(f"{len(sin_excel)} partidos sin Excel, sacados del jugada a jugada: " + ", ".join(sin_excel))
+    if malas:
+        print("Capturas incompletas que NO se han usado (repite la captura): " + ", ".join(malas))
     if pendientes_pasados:
-        print("Partidos con fecha ya pasada sin Excel (¿aplazados o te falta el archivo?):")
+        print("Partidos con fecha ya pasada sin datos (¿aplazados o sin capturar?):")
         for p in pendientes_pasados:
             print("  -", p)
 

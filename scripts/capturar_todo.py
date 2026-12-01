@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-Captura de noche: entra en cada partido jugado de la liga, captura su jugada a jugada y pasa al siguiente.
+Entra en cada partido jugado de la liga, captura su jugada a jugada y pasa al siguiente. No hacen falta los Excel:
+los partidos nuevos salen del calendario (data/calendario.csv) y su estadística, del propio jugada a jugada.
 
 Uso (desde la carpeta del repositorio, con BlueStacks abierto):
-    1. En la app Afición FBM, deja abierta la pantalla con la lista de partidos de una jornada.
+    1. En la app Afición FBM, deja abierta la pantalla Villalba > PARTIDOS > Por jornadas.
     2. Ejecuta:  caffeinate -dims python3 -u scripts/capturar_todo.py
        (caffeinate impide que el Mac se duerma mientras dura; deja el Mac enchufado y con la tapa abierta)
 
 - Se salta los partidos que ya estén capturados y cuadren con su Excel; se puede parar (Ctrl+C) y relanzar.
 - Si un partido no cuadra, lo repite una vez.
+- Al terminar actualiza solo los datos de la web (data/liga.json).
 - Todo lo que hace queda en jugadas/noche_log.txt; si se pierde en alguna pantalla, la guarda en jugadas/errores/.
 - Opcional: solo algunas jornadas:  python3 -u scripts/capturar_todo.py 8 7 6
 """
@@ -273,12 +275,18 @@ def goto_jornada(j, games_j):
     return False
 
 
-def open_game(g):
-    """Busca la tarjeta del partido bajando por la lista de la jornada, entra y abre EN VIVO."""
+def open_game(g, need_finished=False):
+    """Busca la tarjeta del partido bajando por la lista de la jornada, entra y abre EN VIVO.
+    Devuelve True, False o "nojugado" (si need_finished y la tarjeta no pone Terminado)."""
     h, a = g[2], g[3]
     for attempt in range(18):
         nodes, raw = clear_ads()
         pt = find_game(nodes, h, a)
+        if pt and need_finished and not card_finished(nodes, pt):
+            if pt[1] >= 1295 or attempt >= 12:   # la etiqueta de estado (encima de los nombres) está a la vista y no pone Terminado
+                return "nojugado"
+            swipe(540, 1200, 540, 1420, 450); time.sleep(1.3)   # bajar un poco la lista para ver la etiqueta
+            continue
         if pt:
             tap(*pt); time.sleep(4)
             nodes, raw = clear_ads()
@@ -317,26 +325,47 @@ def capture():
     return m.group(2), f"{m.group(1)} pantallas"
 
 
+def card_finished(nodes, pt):
+    """¿La tarjeta del partido (la que se va a pulsar en pt) pone Terminado?"""
+    for n in nodes:
+        if J.plain(n["t"] or n["d"]) in ("TERMINADO", "FINISHED", "FINALIZADO") and -240 <= n["cy"] - pt[1] <= -80:
+            return True
+    return False
+
+
 def done_games():
+    """Parejas (local, visitante) que ya tienen una captura correcta."""
     ok = set()
     for f in glob.glob(os.path.join("data", "jugadas", "*.json")):
         try:
             d = json.load(open(f, encoding="utf-8"))
         except Exception:
             continue
-        gi = J.game_index(d["home"], d["away"], LIGA)
-        if gi is not None and d.get("ok"):
-            ok.add(gi)
+        h, a = J.team_id(d["home"], LIGA), J.team_id(d["away"], LIGA)
+        if h is not None and a is not None and d.get("ok"):
+            ok.add((h, a))
     return ok
+
+
+def candidates():
+    """Partidos a capturar: los que ya están en los datos y los del calendario con fecha pasada (tengan Excel o no)."""
+    hoy = time.strftime("%Y%m%d")
+    iso = lambda f: f[6:10] + f[3:5] + f[0:2]
+    out = [dict(j=g[0], h=g[2], a=g[3], nuevo=False) for g in LIGA["games"]]
+    out += [dict(j=f[0], h=f[1], a=f[2], nuevo=True) for f in LIGA.get("fut", []) if iso(f[3]) <= hoy]
+    return out
 
 
 def main():
     only = {int(x) for x in sys.argv[1:] if x.isdigit()}
     J.main(liga=LIGA, quiet=True)  # procesa capturas anteriores
     done = done_games()
-    games = [(i, g) for i, g in enumerate(LIGA["games"]) if (not only or g[0] in only)]
-    pend = [(i, g) for i, g in games if i not in done]
-    log(f"=== Captura de noche: {len(pend)} partidos pendientes de {len(games)} ({len(done)} ya capturados y correctos) ===")
+    games = [g for g in candidates() if not only or g["j"] in only]
+    pend = [g for g in games if (g["h"], g["a"]) not in done]
+    log(f"=== Captura: {len(pend)} partidos pendientes de {len(games)} ({len(games) - len(pend)} ya capturados y correctos) ===")
+    if not pend:
+        log("No hay nada nuevo que capturar.")
+        return
     if not ensure():
         log("No encuentro BlueStacks. ¿Está abierto y con Android Debug Bridge activado?")
         return
@@ -345,23 +374,30 @@ def main():
     if not team_nodes(nodes):
         log("No veo equipos en la pantalla. Deja abierta en la app la lista de partidos de una jornada y vuelve a lanzarlo.")
         return
-    stats = dict(ok=0, dif=0, fallo=0)
-    for j in sorted({g[0] for _, g in pend}, reverse=True):
-        gj = [(i, g) for i, g in pend if g[0] == j]
+    stats = dict(ok=0, dif=0, fallo=0, nojugado=0)
+    for j in sorted({g["j"] for g in pend}, reverse=True):
+        gj = [g for g in pend if g["j"] == j]
         log(f"--- Jornada {j}: {len(gj)} partidos ---")
         back_to_list()
-        if not goto_jornada(j, [g for _, g in gj]):
+        if not goto_jornada(j, gj):
             stats["fallo"] += len(gj)
             continue
-        for i, g in gj:
-            name = f"{LIGA['teams'][g[2]][0]} - {LIGA['teams'][g[3]][0]}"
+        for G in gj:
+            g = [G["j"], "", G["h"], G["a"]]
+            name = f"{LIGA['teams'][G['h']][0]} - {LIGA['teams'][G['a']][0]}"
             result = None
             for intento in (1, 2):
                 back_to_list()
-                if not open_game(g):
-                    if not goto_jornada(j, [g]) or not open_game(g):
-                        log(f"  {name}: no lo encuentro en la lista.")
-                        break
+                r = open_game(g, G["nuevo"])
+                if not r:
+                    r = goto_jornada(j, [g]) and open_game(g, G["nuevo"])
+                if r == "nojugado":
+                    log(f"  {name}: la app todavía no lo da por terminado; se salta.")
+                    result = "nojugado"
+                    break
+                if not r:
+                    log(f"  {name}: no lo encuentro en la lista.")
+                    break
                 t0 = time.time()
                 folder, info = capture()
                 back_to_list()
@@ -370,8 +406,9 @@ def main():
                     continue
                 data, rep = J.process_folder(folder, LIGA)
                 mins = (time.time() - t0) / 60
-                result = data.get("ok") if data else False
-                log(f"  {name}: {info} en {mins:.1f} min. " + ("Cuadra con el Excel." if result else "NO cuadra del todo:"))
+                result = bool(data.get("ok")) if data else False
+                con = "el Excel" if data and data.get("game") is not None else "el marcador de la app"
+                log(f"  {name}: {info} en {mins:.1f} min. " + (f"Cuadra con {con}." if result else "NO cuadra del todo:"))
                 if not result:
                     for line in rep.splitlines()[1:]:
                         log("    " + line.strip())
@@ -380,10 +417,19 @@ def main():
                 if intento == 1:
                     log("  Lo repito una vez.")
                     goto_jornada(j, [g])
-            stats["ok" if result else ("dif" if result is False else "fallo")] += 1
-    J.main(liga=LIGA, quiet=True)
-    log(f"=== Fin: {stats['ok']} partidos correctos, {stats['dif']} con alguna diferencia, {stats['fallo']} sin capturar ===")
-    log("Mañana dile a Claude que mire jugadas/noche_log.txt")
+            stats["nojugado" if result == "nojugado" else "ok" if result else ("dif" if result is False else "fallo")] += 1
+    log(f"=== Fin: {stats['ok']} partidos correctos, {stats['dif']} con alguna diferencia, {stats['fallo']} sin capturar, {stats['nojugado']} sin jugar ===")
+    # meter lo capturado en los datos de la web
+    p = subprocess.run([sys.executable, os.path.join("scripts", "actualizar_datos.py")], capture_output=True)
+    out = p.stdout.decode("utf-8", errors="ignore")
+    if p.returncode == 0:
+        for line in out.splitlines():
+            if line.startswith(("OK:", "AVISO", "Capturas incompletas")) or "sin Excel" in line:
+                log(line)
+        log("Datos de la web actualizados. Revisa la web en local o súbelo con git.")
+    else:
+        log("No he podido actualizar los datos de la web; dile a Claude «ya está» y lo hace él.")
+        log(p.stderr.decode("utf-8", errors="ignore").strip().splitlines()[-1] if p.stderr else "")
 
 
 if __name__ == "__main__":
