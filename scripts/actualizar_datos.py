@@ -249,9 +249,16 @@ def main():
                         extra.append(line.rstrip("\n"))
     with open(VIDEOS, "w", encoding="utf-8") as fh:
         fh.write("jornada;fecha;local;visitante;video\n")
+        jugados = set()
         for g in sorted(games, key=lambda g: (g[0], to_date(g[1]))):
             k = (TEAMS[g[2]], TEAMS[g[3]])
+            jugados.add(k)
             fh.write(f"{g[0]};{g[1]};{k[0]};{k[1]};{vids.get(k, '')}\n")
+        # vídeos de partidos que aún no están en los datos (se usarán cuando se capturen)
+        for k, url in vids.items():
+            if k not in jugados:
+                j, f = cal[k]
+                fh.write(f"{j};{f};{k[0]};{k[1]};{url}\n")
         for line in extra:
             fh.write(line + "\n")
     videos = {str(i): vids[(TEAMS[g[2]], TEAMS[g[3]])] for i, g in enumerate(games) if (TEAMS[g[2]], TEAMS[g[3]]) in vids}

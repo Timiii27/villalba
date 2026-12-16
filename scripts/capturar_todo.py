@@ -183,6 +183,8 @@ def on_list(nodes):
     if tab_live(nodes):
         return False
     txt = {J.plain(n["t"]) for n in nodes if n["t"]}
+    if not jornada_labels(nodes) and not (txt & {"TERMINADO", "FINISHED"}) and len(team_nodes(nodes)) < 2:
+        return False
     return (bool(jornada_labels(nodes)) or bool(txt & {"TERMINADO", "FINISHED", "POR JORNADAS", "BY ROUNDS"})
             or len(team_nodes(nodes)) >= 2)
 
@@ -196,16 +198,71 @@ def jornada_labels(nodes):
     return out
 
 
+# ---------------- si BlueStacks se sale de la app ----------------
+APP = "com.indalweb.aficionFBM"
+
+
+def pkg_of(raw):
+    pk = re.findall(r'package="([^"]+)"', raw or "")
+    return max(set(pk), key=pk.count) if pk else ""
+
+
+def find_text(nodes, *words):
+    for n in nodes:
+        t = J.plain(n["t"] or n["d"])
+        if t and any(t == w or t.startswith(w) for w in words) and n["y1"] > 140:
+            return n
+    return None
+
+
+def relaunch():
+    """La app se ha cerrado (o BlueStacks está en su escritorio): abrirla otra vez y volver a Villalba > Partidos."""
+    log("  BlueStacks ha salido de la app; la vuelvo a abrir.")
+    adb("shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1")
+    time.sleep(8)
+    for paso in range(8):
+        nodes, raw = screen()
+        if pkg_of(raw) != APP:
+            adb("shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(6); continue
+        if on_list(nodes):
+            log("  De vuelta en la lista de partidos.")
+            return True
+        p = anuncio.close_point(raw)
+        if p:
+            tap(*p); time.sleep(2.5); continue
+        n = find_text(nodes, "PARTIDOS", "MATCHES")
+        if n and find_text(nodes, "CLASIFICACION", "STANDINGS"):
+            tap(n["cx"], n["cy"]); time.sleep(3); continue
+        n = find_text(nodes, "VILLALBA GILMAR", "UNION BALONCESTO VILLALBA")
+        if n:
+            tap(n["cx"], n["cy"]); time.sleep(4); continue
+        time.sleep(3)
+    nodes, raw = screen()
+    log("  No consigo llegar a la lista de partidos al reabrir la app. Pantalla guardada en", save_err(raw, "reabrir_app"))
+    return False
+
+
 # ---------------- anuncios ----------------
 def clear_ads(max_wait=30):
     """Si hay un anuncio delante (ni lista ni partido), lo cierra. Devuelve la pantalla ya limpia."""
-    t0, backed, seen, scrolls = time.time(), False, False, 0
+    t0, backed, seen, scrolls, relaunched = time.time(), False, False, 0, 0
     while True:
         nodes, raw = screen()
         if tab_live(nodes) or on_list(nodes):
             if seen:
                 log("  Anuncio cerrado.")
             return nodes, raw
+        pk = pkg_of(raw)
+        if raw and pk and pk != APP and "launcher" in pk.lower():
+            # en el escritorio de BlueStacks: nada de deslizar ni pulsar atrás, reabrir la app
+            if relaunched >= 2:
+                log("  La app no se queda abierta. Pantalla guardada en", save_err(raw, "app_cerrada"))
+                return nodes, raw
+            relaunched += 1
+            relaunch(); t0 = time.time(); continue
+        if find_text(nodes, "POR JORNADAS", "BY ROUNDS", "FILTRO", "FILTER"):
+            time.sleep(2); 
+            if time.time() - t0 < max_wait: continue   # la lista está cargando: esperar, nunca pulsar atrás aquí
         seen = True
         p = anuncio.close_point(raw)
         if p:
@@ -352,7 +409,7 @@ def candidates():
     hoy = time.strftime("%Y%m%d")
     iso = lambda f: f[6:10] + f[3:5] + f[0:2]
     out = [dict(j=g[0], h=g[2], a=g[3], nuevo=False) for g in LIGA["games"]]
-    out += [dict(j=f[0], h=f[1], a=f[2], nuevo=True) for f in LIGA.get("fut", []) if iso(f[3]) <= hoy]
+    out += [dict(j=f[0], h=f[1], a=f[2], nuevo=True) for f in LIGA.get("fut", []) if iso(f[3]) < hoy]
     return out
 
 
@@ -369,6 +426,9 @@ def main():
     if not ensure():
         log("No encuentro BlueStacks. ¿Está abierto y con Android Debug Bridge activado?")
         return
+    nodes, raw = screen()
+    if pkg_of(raw) and pkg_of(raw) != APP:
+        relaunch()
     nodes, raw = clear_ads()
     save_err(raw, "pantalla_inicial")
     if not team_nodes(nodes):
