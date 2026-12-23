@@ -178,9 +178,15 @@ def tab_live(nodes):
     return next((n for n in nodes if J.plain(n["t"]) in ("EN VIVO", "LIVE", "EN DIRECTO")), None)
 
 
+def on_standings(nodes):
+    """Pestaña CLASIFICACIÓN del equipo (se abre sola al reabrir la app): tiene equipos, pero no es la lista de partidos."""
+    txt = {J.plain(n["t"]) for n in nodes if n["t"]}
+    return not jornada_labels(nodes) and (txt >= {"EQUIPO", "PJ", "PG"} or txt >= {"TEAM", "PJ", "PG"})
+
+
 def on_list(nodes):
     """Lista de partidos de la app (Equipo > PARTIDOS > Por jornadas): no tiene la pestaña EN VIVO."""
-    if tab_live(nodes):
+    if tab_live(nodes) or on_standings(nodes):
         return False
     txt = {J.plain(n["t"]) for n in nodes if n["t"]}
     if not jornada_labels(nodes) and not (txt & {"TERMINADO", "FINISHED"}) and len(team_nodes(nodes)) < 2:
@@ -252,6 +258,10 @@ def clear_ads(max_wait=30):
             if seen:
                 log("  Anuncio cerrado.")
             return nodes, raw
+        if on_standings(nodes):
+            n = find_text(nodes, "PARTIDOS", "MATCHES")
+            if n and time.time() - t0 < max_wait:
+                tap(n["cx"], n["cy"]); time.sleep(3); continue
         pk = pkg_of(raw)
         if raw and pk and pk != APP and "launcher" in pk.lower():
             # en el escritorio de BlueStacks: nada de deslizar ni pulsar atrás, reabrir la app
